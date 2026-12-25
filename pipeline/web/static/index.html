@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DansTonTube - Upload de Vidéo</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" href="play.png" type="image/x-icon" />
+    <style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+    background: linear-gradient(135deg, #0f0f0f 0%, #1a1a1a 100%);
+    color: #f1f1f1;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+/* Header */
+.header {
+    text-align: center;
+    margin-bottom: 40px;
+    padding-top: 20px;
+}
+
+.logo {
+    font-size: 32px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.logo i { color: #ff0000; }
+.logo span {
+    background-color: #ff0000;
+    padding: 4px 10px;
+    border-radius: 6px;
+    color: #fff;
+}
+
+.header p {
+    color: #aaa;
+    font-size: 14px;
+}
+
+/* Upload Card */
+.upload-card {
+    background-color: #1f1f1f;
+    border-radius: 12px;
+    padding: 40px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.drop-zone {
+    border: 2px dashed #444;
+    border-radius: 8px;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background-color: #161616;
+}
+
+.drop-zone:hover, .drop-zone.drag-over {
+    border-color: #ff0000;
+    background-color: #251010;
+}
+
+.drop-icon {
+    font-size: 48px;
+    color: #666;
+    margin-bottom: 15px;
+    transition: color 0.3s;
+}
+
+.drop-zone:hover .drop-icon { color: #ff0000; }
+
+.drop-zone p {
+    font-size: 16px;
+    color: #ccc;
+    margin-bottom: 8px;
+}
+
+.drop-zone p span {
+    color: #ff0000;
+    font-weight: 600;
+}
+
+.file-info {
+    font-size: 12px;
+    color: #666;
+}
+
+.file-preview {
+    display: none;
+    align-items: center;
+    background-color: #2a2a2a;
+    padding: 15px;
+    border-radius: 6px;
+    margin-top: 15px;
+    gap: 10px;
+}
+
+.file-preview i:first-child { color: #ff0000; }
+#fileName { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.remove-btn { color: #aaa; cursor: pointer; transition: color 0.2s; }
+.remove-btn:hover { color: #ff3333; }
+
+.input-group {
+    margin-top: 20px;
+}
+
+.input-group label {
+    display: block;
+    font-size: 14px;
+    color: #ccc;
+    margin-bottom: 8px;
+}
+
+.input-group input, .input-group textarea {
+    width: 100%;
+    background-color: #2a2a2a;
+    border: 1px solid #444;
+    border-radius: 6px;
+    padding: 12px;
+    color: #fff;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.input-group input:focus, .input-group textarea:focus {
+    border-color: #ff0000;
+}
+
+.submit-btn {
+    width: 100%;
+    background-color: #ff0000;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 25px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    transition: background-color 0.2s;
+}
+
+.submit-btn:hover { background-color: #cc0000; }
+.submit-btn:disabled { background-color: #555; cursor: not-allowed; }
+
+/* Progress */
+.progress-container {
+    margin-top: 20px;
+    display: none;
+}
+
+.progress-bar-wrapper {
+    width: 100%;
+    background-color: #333;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    width: 0%;
+    height: 100%;
+    background-color: #00ffcc;
+    transition: width 0.1s linear;
+}
+
+.progress-text {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #aaa;
+    margin-top: 6px;
+}
+
+.success-message {
+    display: none;
+    background-color: #1a4d2e;
+    color: #4bb543;
+    padding: 15px;
+    border-radius: 6px;
+    margin-top: 20px;
+    text-align: center;
+    font-weight: bold;
+}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">
+                <i class="fa-solid fa-play-circle"></i>
+                DansTon<span>Tube</span>
+            </div>
+            <p>Traitement de vidéo automatisé avec IA</p>
+        </div>
+
+        <div class="upload-card">
+            <h2>Ajouter une nouvelle vidéo</h2>
+            <p class="subtitle">Partagez votre contenu avec le monde entier</p>
+
+            <form id="uploadForm">
+                <div class="drop-zone" id="dropZone">
+                    <i class="fa-solid fa-cloud-arrow-up drop-icon"></i>
+                    <p>Glissez-déposez votre vidéo ici ou <span>parcourez vos fichiers</span></p>
+                    <span class="file-info">Formats acceptés : MP4, MKV, AVI (Max. 500 Mo)</span>
+                    <input type="file" id="videoFile" accept="video/*" required hidden>
+                </div>
+
+                <div class="file-preview" id="filePreview">
+                    <i class="fa-solid fa-video"></i>
+                    <span id="fileName">nom_de_la_video.mp4</span>
+                    <i class="fa-solid fa-trash-can remove-btn" id="removeFile"></i>
+                </div>
+
+                <div class="input-group">
+                    <label for="videoTitle">Titre de la vidéo</label>
+                    <input type="text" id="videoTitle" placeholder="Ex: Ma vidéo incroyable" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="videoDescription">Description</label>
+                    <textarea id="videoDescription" rows="4" placeholder="Décrivez ce qui se passe dans votre vidéo..."></textarea>
+                </div>
+
+                <div class="progress-container" id="progressContainer">
+                    <div class="progress-bar-wrapper">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                    <div class="progress-text">
+                        <span id="progressStatus">Téléversement...</span>
+                        <span id="progressPercent">0%</span>
+                    </div>
+                </div>
+
+                <div class="success-message" id="successMessage">
+                    <i class="fa-solid fa-circle-check"></i> Vidéo enregistrée avec succès ! Le traitement a commencé.
+                </div>
+
+                <button type="submit" class="submit-btn" id="submitBtn">
+                    <i class="fa-solid fa-paper-plane"></i> Publier la vidéo
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('videoFile');
+        const filePreview = document.getElementById('filePreview');
+        const fileNameSpan = document.getElementById('fileName');
+        const removeFileBtn = document.getElementById('removeFile');
+        const uploadForm = document.getElementById('uploadForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressPercent = document.getElementById('progressPercent');
+        const progressStatus = document.getElementById('progressStatus');
+        const successMessage = document.getElementById('successMessage');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('drag-over');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('drag-over');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type.startsWith('video/')) {
+                fileInput.files = files;
+                handleFileSelect(files[0]);
+            } else {
+                alert("Veuillez déposer un fichier vidéo valide !");
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) handleFileSelect(fileInput.files[0]);
+        });
+
+        function handleFileSelect(file) {
+            fileNameSpan.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} Mo)`;
+            dropZone.style.display = 'none';
+            filePreview.style.display = 'flex';
+            successMessage.style.display = 'none';
+        }
+
+        removeFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fileInput.value = '';
+            filePreview.style.display = 'none';
+            dropZone.style.display = 'block';
+            progressContainer.style.display = 'none';
+        });
+
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert("Veuillez sélectionner une vidéo !");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('video', fileInput.files[0]);
+            formData.append('title', document.getElementById('videoTitle').value || 'Sans titre');
+            formData.append('description', document.getElementById('videoDescription').value || '');
+
+            submitBtn.disabled = true;
+            progressContainer.style.display = 'block';
+            successMessage.style.display = 'none';
+            progressBar.style.backgroundColor = '#00ffcc';
+
+            const xhr = new XMLHttpRequest();
+
+            xhr.upload.addEventListener('progress', (e) => {
+                if (e.lengthComputable) {
+                    const percent = Math.round((e.loaded / e.total) * 100);
+                    progressBar.style.width = `${percent}%`;
+                    progressPercent.textContent = `${percent}%`;
+                }
+            });
+
+            xhr.addEventListener('load', () => {
+                if (xhr.status === 200) {
+                    progressStatus.textContent = "Téléversement terminé";
+                    progressBar.style.backgroundColor = '#4bb543';
+                    successMessage.style.display = 'block';
+                    
+                    // Reset form after 3 seconds
+                    setTimeout(() => {
+                        fileInput.value = '';
+                        filePreview.style.display = 'none';
+                        dropZone.style.display = 'block';
+                        progressContainer.style.display = 'none';
+                        submitBtn.disabled = false;
+                        document.getElementById('videoTitle').value = '';
+                        document.getElementById('videoDescription').value = '';
+                        successMessage.style.display = 'none';
+                    }, 4000);
+                } else {
+                    progressStatus.textContent = "✗ Erreur lors de l'upload";
+                    progressBar.style.backgroundColor = '#ff3333';
+                    submitBtn.disabled = false;
+                }
+            });
+
+            xhr.open('POST', '/upload');
+            xhr.send(formData);
+        });
+    });
+    </script>
+</body>
+</html>

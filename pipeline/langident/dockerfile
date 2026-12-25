@@ -1,0 +1,31 @@
+FROM python:3.12-slim
+
+# Installation stricte de FFmpeg pour extraire l'échantillon
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# Création d'un répertoire de travail dans le pod
+WORKDIR /app
+
+# Installation des dépendances Python légères
+RUN pip install --no-cache-dir requests pika faster-whisper
+
+# Variable d'environnement pour l'emplacement du modèle whisper
+ENV HF_HOME=/app/models
+
+# Pré-téléchargement du modèle pour accélérer le démarrage (tiny ~40 Mo)
+RUN python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')" && \
+    chown -R 55432:55432 /app/models
+
+# Variable d'environnement pour spécifier de ne traiter qu'un seul message de la file
+ENV PYTHONUNBUFFERED=1
+
+# Récupération du code source
+COPY langident.py .
+
+# Utiliser l'UID de utilisateur K3s
+USER 55432
+
+# Commande shell pour lancer le code 
+CMD ["python3", "langident.py"]

@@ -1,0 +1,23 @@
+# L'image docker se base sur Alpine 3.21
+FROM alpine:3.21
+
+# Installation de FFmpeg pour la compression vidéo
+RUN apk add --no-cache ffmpeg python3 py3-pip
+
+# Installation des dépendances Python légères
+RUN pip install pika --break-system-packages
+
+# Création d'un espace de travail un dossier dans le pod
+WORKDIR /app
+
+# Récupération du code source dans le dossier de travail du pod
+COPY downscale.py /app/downscale.py
+
+# Utiliser l'UID de utilisateur K3s
+USER 55432
+
+# Variable d'environnement pour spécifier de ne traiter qu'un seul message de la file
+ENV PYTHONUNBUFFERED=1
+
+# Commande shell pour lancer le code 
+CMD ["python3", "/app/downscale.py"]

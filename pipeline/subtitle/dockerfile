@@ -1,0 +1,31 @@
+FROM python:3.12-slim
+
+# FFmpeg reste indispensable uniquement pour convertir et compresser l'audio local en MP3
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+# Création d'un répertoire de travail dans le pod
+WORKDIR /app
+
+# Dépendances minimales + faster-whisper
+RUN pip install --no-cache-dir requests pika faster-whisper
+
+# Variable d'environnement pour l'emplacement du modèle whisper
+ENV HF_HOME=/app/models
+
+# Pré-téléchargement du modèle "tiny" int8
+RUN python3 -c "from faster_whisper import WhisperModel; WhisperModel('tiny', device='cpu', compute_type='int8')" && \
+    chown -R 55432:55432 /app/models
+
+# Variable d'environnement pour spécifier de ne traiter qu'un seul message de la file
+ENV PYTHONUNBUFFERED=1
+
+# Récupération du code source
+COPY subtitle.py .
+
+# Utiliser l'UID de utilisateur K3s
+USER 55432
+
+# Commande shell pour lancer le code 
+CMD ["python3", "subtitle.py"]
