@@ -149,12 +149,8 @@ async function listerFichiersMetadonnees() {
     const urlRequete = `${PROXY}?path=&prefix=metadata/&max-keys=100`;
     const reponse = await fetch(urlRequete);
     if (!reponse.ok) throw new Error(`Erreur lors du listing OSS : ${reponse.status}`);
-    const texte = await reponse.text();
-    const parseur = new DOMParser();
-    const xml = parseur.parseFromString(texte, 'application/xml');
-    return Array.from(xml.querySelectorAll('Key'))
-        .map(k => k.textContent)
-        .filter(k => k.endsWith('.json'));
+    const donnees = await reponse.json();
+    return donnees.keys.filter(cle => cle.endsWith('.json'));
 }
 
 /**
@@ -299,7 +295,7 @@ async function initialiser() {
         const valides = listeMetadonnees.filter(Boolean);
 
         // Calcul des statistiques pour le bandeau supérieur
-        const avecAnimaux = valides.filter(m => m.animal_detection?.animals_found).length;
+        const avecAnimaux = valides.filter(m => m.animal_detection?.animaux_trouves).length;
         const languesUniques = new Set(valides.map(m => m.language).filter(Boolean)).size;
         const completes = valides.filter(m => m.status === 'completed').length;
 

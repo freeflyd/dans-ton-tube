@@ -6,7 +6,7 @@ On dépose une vidéo. Elle est redimensionnée, sa langue est identifiée, ses 
 
 ![Interface d'upload](documentations/interface-upload.png)
 
-> Projet d'ingénierie réalisé à l'ESIR (FISA SNR 2, 2026). C'est une preuve de concept, pas un service en production. Le code est celui du rendu ; les valeurs sensibles sont des exemples à remplacer.
+> Projet d'ingénierie réalisé à l'ESIR (FISA SNR 2, 2026). C'est une preuve de concept, pas un service en production. Le code est celui du rendu, avec une correction ajoutée ensuite sur la page de consultation cloud ; les valeurs sensibles sont des exemples à remplacer.
 
 ## Architecture
 
@@ -85,7 +85,6 @@ ansible-playbook -i inventory.ini playbooks/deploiement.yml
 
 ## Limites connues
 
-- La page de consultation cloud lit la liste des vidéos en XML alors que le proxy la renvoie en JSON : les vidéos traitées ne s'y affichent pas dans cette version.
 - La VM de diffusion utilise des clés d'accès Alibaba. Un rôle RAM attaché à la VM serait préférable : le proxy sait l'utiliser, mais Terraform ne le crée pas encore.
 - SSH est ouvert à toutes les adresses et le certificat TLS est auto-signé.
 - Le cluster n'a qu'un nœud et le stockage est local : pas de haute disponibilité.
