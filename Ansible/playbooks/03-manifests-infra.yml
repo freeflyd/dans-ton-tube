@@ -1,0 +1,48 @@
+---
+- name: "Manifestes Kubernetes et Infrastructure de base"
+  hosts: DansTonTube
+  become: true
+  vars_files:
+    - "{{ playbook_dir }}/../group_vars/cloud.yml"
+
+  tasks:
+
+    # ==========================================================
+    # Application ordonnée des Manifestes
+    # ==========================================================
+
+    - name: Création du répertoire temporaire pour les templates Kubernetes
+      file:
+        path: "/tmp/vidp-templates"
+        state: directory
+        force: true # Suppression du répertoire s'il existe déjà pour éviter les conflits
+
+
+    - name: Traitement et copie de tous les templates Kubernetes vers la machine distante
+      template:
+        src: "{{ playbook_dir }}/../templates/{{ item }}"
+        dest: "/tmp/vidp-templates/{{ item }}"
+        mode: '0644'
+      loop: "{{ dtt_manifests }}"
+
+    - name: Application ordonnée de l'ensemble des configurations (All-in-One)
+      kubernetes.core.k8s:
+        src: "/tmp/vidp-templates/{{ item }}"
+        state: present
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      loop:
+        - namespace-vidp.yaml
+        - namespace-monitoring.yaml
+        - namespace-keda.yaml
+        - secret-rabbitmq.yaml
+        - secret-grafana.yaml
+        - secret-aws.yaml
+        - secret-huggingface.yaml
+        - default-deny-all.yaml
+        - netpol-dtt-rabbitmq.yaml
+        - netpol-dtt-web-ingress.yaml
+        - netpol-dtt-pipeline-egress.yaml
+        - netpol-dtt-keda-egress.yaml
+        - netpol-dtt-grafana.yaml
+        - netpol-prometheus-scraper.yaml

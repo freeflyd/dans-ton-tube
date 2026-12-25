@@ -1,0 +1,86 @@
+---
+- name: "Déploiement de la stack applicative et supervision"
+  hosts: DansTonTube
+  become: true
+  vars_files:
+    - "{{ playbook_dir }}/../group_vars/cloud.yml"
+
+  tasks:
+
+    # ==========================================================
+    # ÉTAPE 14 : Stack applicative
+    # ==========================================================
+
+    - name: Création du répertoire temporaire pour les templates Kubernetes (si non déjà créé)
+      ansible.builtin.file:
+        path: "/tmp/vidp-templates"
+        state: directory
+
+    - name: Generation des templates (variables)
+      template:
+        src: "{{ playbook_dir }}/../templates/{{ item }}"
+        dest: "/tmp/vidp-templates/{{ item }}"
+      loop: "{{ dtt_manifests }}"
+
+    - name: Application du trigger auth KEDA (comment KEDA s'authent auprès de RabbitMQ)
+      shell: kubectl apply -f /tmp/vidp-templates/keda-trigger-auth-rabbitmq.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Application de RabbitMQ
+      shell: kubectl apply -f /tmp/vidp-templates/rabbitmq-statefulset.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Attendre que RabbitMQ soit Ready
+      shell: |
+        kubectl wait --for=condition=ready pod \
+          -l app.kubernetes.io/name=rabbitmq \
+          -n vidp \
+          --timeout=300s
+      environment:
+          KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Application de l'interface web
+      shell: kubectl apply -f /tmp/vidp-templates/web.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Application de l'ingress Traefik
+      shell: kubectl apply -f /tmp/vidp-templates/ingress-web.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    # ==========================================================
+    # ÉTAPE 15 : Supervision
+    # ==========================================================
+
+    - name: Application de la supervision
+      shell: kubectl apply --server-side --force-conflicts -f /tmp/vidp-templates/{{ item }}
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      loop:
+        - grafana-datasources.yaml
+        - grafana-dashboards.yaml
+        - grafana-statefulset.yaml
+        - prometheus-instance.yaml
+        - vidp-pod-monitor-rabbitmq.yaml
+        - cadvisor-service-monitor.yaml
+        - kube-state-metrics.yaml
+        - node-exporter-daemonset.yaml
+        - ksm-service-monitor.yaml
+        - node-exporter-service-monitor.yaml
+
+    # ==========================================================
+    # ÉTAPE 16 : ScaledJobs KEDA (pipeline)
+    # ==========================================================
+
+    - name: Application des ScaledJobs KEDA
+      shell: kubectl apply -f /tmp/vidp-templates/{{ item }}
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      loop:
+        - keda-scaledjob-downscale.yaml
+        - keda-scaledjob-langident.yaml
+        - keda-scaledjob-subtitle.yaml
+        - keda-scaledjob-animaldetect.yaml

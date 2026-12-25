@@ -1,0 +1,39 @@
+---
+- name: "Build et import des images Docker"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    # ==========================================================
+    # Build et import des images Docker
+    # ==========================================================
+
+    - name: Copie des sources sur la machine cible
+      copy:
+        src: "{{ playbook_dir }}/../../pipeline/"
+        dest: /tmp/danstontub/pipeline/
+        mode: '0755'
+
+    - name: Build de l'image web
+      shell: docker build -t danstontub-upload:latest /tmp/danstontub/pipeline/web/
+
+    - name: Build de l'image downscale
+      shell: docker build  -t danstontub-downscale:latest /tmp/danstontub/pipeline/downscale/
+
+    - name: Build de  l'image langident
+      shell: docker build  -t danstontub-langident:latest /tmp/danstontub/pipeline/langident/
+
+    - name: Build de l'image subtitle
+      shell: docker build  -t danstontub-subtitle:latest /tmp/danstontub/pipeline/subtitle/
+
+    - name: Build de l'image animaldetect
+      shell: docker build --no-cache -t danstontub-animaldetect:latest /tmp/danstontub/pipeline/animaldetect/
+
+    - name: Importation des images dans k3s
+      shell: |
+        docker save danstontub-upload:latest | k3s ctr images import -
+        docker save danstontub-downscale:latest | k3s ctr images import -
+        docker save danstontub-langident:latest | k3s ctr images import -
+        docker save danstontub-subtitle:latest | k3s ctr images import -
+        docker save danstontub-animaldetect:latest | k3s ctr images import -

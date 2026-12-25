@@ -1,0 +1,12 @@
+---
+# Dans Ton Tube : Playbook de déploiement complet
+# Commande : ansible-playbook -i inventory.ini playbooks/deploiement.yml
+
+- import_playbook: 00-preflight.yml
+- import_playbook: 01-system.yml
+- import_playbook: 02-k3s.yml
+- import_playbook: 03-manifests-infra.yml
+- import_playbook: 04-operators.yml
+- import_playbook: 05-docker-images.yml
+- import_playbook: 06-application.yml
+- import_playbook: 07-finalization.yml

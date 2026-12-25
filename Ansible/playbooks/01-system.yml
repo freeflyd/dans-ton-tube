@@ -1,0 +1,86 @@
+---
+- name: "Système et Prérequis (Système, Docker, Utilisateur, Stockage)"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    # ==========================================================
+    # ÉTAPE 1 : Système
+    # ==========================================================
+
+    - name: Détecter et étendre dynamiquement la partition racine
+      shell: |
+        ROOT_PART=$(df / | awk 'NR==2 {print $1}')
+        DISK_NAME=$(echo "$ROOT_PART" | sed -E 's/p?[0-9]+$//')
+        PART_NUM=$(echo "$ROOT_PART" | grep -o -E '[0-9]+$')
+        
+        growpart "$DISK_NAME" "$PART_NUM" || true
+        resize2fs "$ROOT_PART"
+      register: disk_resizing
+      changed_when: false
+      ignore_errors: true
+
+    - name: Mise à jour du cache apt
+      apt:
+        update_cache: yes
+      changed_when: false
+
+    - name: Installations des paquets système (curl, Python, ffmpeg, openssl)
+      apt:
+        name:
+          - curl
+          - python3
+          - python3-pip
+          - ffmpeg
+          - openssl
+        state: present
+
+    - name: Installation de la librairie Kubernetes Python pour Ansible
+      pip:
+        name: kubernetes
+        state: present
+        extra_args: --break-system-packages --ignore-installed PyYAML
+
+    # ==========================================================
+    # ÉTAPE 2 : Docker
+    # ==========================================================
+
+    - name: Installation de Docker
+      shell: |
+        curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+        sh /tmp/get-docker.sh
+      args:
+        creates: /usr/bin/docker
+
+    # ==========================================================
+    # ÉTAPE 3 : Utilisateur dédié
+    # ==========================================================
+
+    - name: "Création de l'utilisateur {{ dtt_user }} avec un User ID fixe"
+      user:
+        name: "{{ dtt_user }}"
+        uid: "{{ dtt_uid }}"
+        shell: /bin/bash
+        groups: sudo,docker
+        append: yes
+        create_home: yes
+        state: present
+
+    - name: "Autorisation de l'utilisateur {{ dtt_user }} à utiliser sudo sans mot de passe"
+      lineinfile:
+        path: /etc/sudoers
+        line: "{{ dtt_user }} ALL=(ALL) NOPASSWD:ALL"
+        validate: visudo -cf %s
+
+    # ==========================================================
+    # ÉTAPE 4 : Stockage local
+    # ==========================================================
+
+    - name: "Création du répertoire de stockage des vidéos ({{ dtt_data_dir }})"
+      file:
+        path: "{{ dtt_data_dir }}"
+        state: directory
+        owner: "{{ dtt_user }}"
+        group: "{{ dtt_user }}"
+        mode: '0755'

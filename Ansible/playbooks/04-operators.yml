@@ -1,0 +1,66 @@
+---
+- name: "Installation des opérateurs (KEDA et Prometheus Operator)"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    # ==========================================================
+    # ÉTAPE 11 : KEDA
+    # ==========================================================
+
+    - name: Vérification de l'existence du manifest KEDA
+      stat:
+        path: /tmp/keda.yaml
+      register: keda_yaml
+
+    - name: Téléchargement du manifest KEDA
+      shell: curl -fsSL -o /tmp/keda.yaml https://github.com/kedacore/keda/releases/download/v2.20.0/keda-2.20.0.yaml
+      when: not keda_yaml.stat.exists
+
+    - name: Vérification de l'installation de KEDA
+      shell: kubectl get deployment keda-operator -n keda
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: keda_installed
+      failed_when: false
+      changed_when: false
+
+    - name: Installation de KEDA
+      shell: kubectl apply --server-side --force-conflicts -f /tmp/keda.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      when: keda_installed.rc != 0  
+
+    # ==========================================================
+    # ÉTAPE 12 : Prometheus Operator
+    # ==========================================================
+
+    - name: Vérification de l'existence du manifest Prometheus Operator
+      stat:
+        path: /tmp/prometheus-operator.yaml
+      register: prom_yaml
+
+    - name: Téléchargement du manifest Prometheus Operator
+      shell: curl -fsSL -o /tmp/prometheus-operator.yaml https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/{{ dtt_prometheus_operator_version }}/bundle.yaml
+      when: not prom_yaml.stat.exists
+
+    - name: Installation de Prometheus Operator
+      shell: kubectl apply --server-side -f /tmp/prometheus-operator.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Attente de l'enregistrement des CRDs KEDA dans l'API Kubernetes
+      shell: |
+        kubectl wait --for condition=established --timeout=120s crd/scaledjobs.keda.sh
+        kubectl wait --for condition=established --timeout=120s crd/triggerauthentications.keda.sh
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Attente de l'enregistrement des CRDs Prometheus dans l'API Kubernetes
+      shell: |
+        kubectl wait --for condition=established --timeout=120s crd/prometheuses.monitoring.coreos.com
+        kubectl wait --for condition=established --timeout=120s crd/podmonitors.monitoring.coreos.com
+        kubectl wait --for condition=established --timeout=120s crd/servicemonitors.monitoring.coreos.com
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml

@@ -1,0 +1,104 @@
+---
+- name: "Installation et configuration de k3s"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    # ==========================================================
+    # ÉTAPE 5 : k3s
+    # ==========================================================
+
+    - name: Vérification de l'installation de k3s
+      stat:
+        path: /usr/local/bin/k3s
+      register: k3s_bin
+
+    - name: Téléchargement du script d'installation k3s
+      shell: curl -sfL https://get.k3s.io -o /tmp/install-k3s.sh
+      args:
+        creates: /tmp/install-k3s.sh
+      when: not k3s_bin.stat.exists
+
+    - name: Installation de k3s
+      shell: sh /tmp/install-k3s.sh
+      args:
+        creates: /usr/local/bin/k3s
+      when: not k3s_bin.stat.exists
+
+    - name: Attente de 10 secondes pour laisser le temps à k3s de démarrer
+      pause:
+        seconds: 10
+      when: not k3s_bin.stat.exists
+
+    - name: Attente supplémentaire pour la création du fichier kubeconfig
+      wait_for:
+        path: /etc/rancher/k3s/k3s.yaml
+        state: present
+        timeout: 120
+
+    - name: Activation de k3s au démarrage du système
+      systemd:
+        name: k3s
+        enabled: yes
+        state: started
+
+    - name: Attente que le noeud hote soit en état Ready
+      shell: kubectl get nodes | grep -w Ready
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: node_ready
+      until: node_ready.rc == 0
+      retries: 15
+      delay: 5
+      changed_when: false
+
+    # ==========================================================
+    # ÉTAPE 6 : Kubeconfig pour dtt
+    # ==========================================================
+
+    - name: "Création du répertoire .kube pour l'utilisateur {{ dtt_user }}"
+      file:
+        path: "{{ dtt_kubeconfig | dirname }}"
+        state: directory
+        owner: "{{ dtt_user }}"
+        group: "{{ dtt_user }}"
+        mode: '0700'
+
+    - name: "Copie du fichier kubeconfig pour l'utilisateur {{ dtt_user }}"
+      copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: "{{ dtt_kubeconfig }}"
+        remote_src: yes
+        owner: "{{ dtt_user }}"
+        group: "{{ dtt_user }}"
+        mode: '0600'
+
+    - name: Remplacement de l'adresse API dans le kubeconfig pour permettre l'accès distant
+      replace:
+        path: "{{ dtt_kubeconfig }}"
+        regexp: '127\.0\.0\.1'
+        replace: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
+
+    - name: Création du lien symbolique kubectl
+      file:
+        src: /usr/local/bin/k3s
+        dest: /usr/local/bin/kubectl
+        state: link
+
+    # ==========================================================
+    # ÉTAPE 7 : Label kube-system
+    # ==========================================================
+
+    - name: Ajout d'un label au namespace kube-system pour les NetworkPolicies
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: kube-system
+            labels:
+              kubernetes.io/metadata.name: kube-system
+        state: present
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml

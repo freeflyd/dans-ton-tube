@@ -1,0 +1,142 @@
+---
+- name: "Finalisation (Redirections de ports, Nettoyage, Vérification)"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    # ==========================================================
+    # ÉTAPE 17 : Redirections de ports
+    # ==========================================================
+
+    - name: Attente que l'interface web soit en état Ready
+      shell: |
+        kubectl wait --for=condition=ready pod \
+          -l app.kubernetes.io/name=web \
+          -n vidp \
+          --timeout=300s \
+          --insecure-skip-tls-verify=true
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false
+
+    - name: Attente que Grafana soit en état Ready
+      shell: |
+        kubectl wait --for=condition=ready pod \
+          -l app.kubernetes.io/name=grafana \
+          -n monitoring \
+          --timeout=300s \
+          --insecure-skip-tls-verify=true
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false
+
+    - name: "Création du script de redirection de ports pour l'utilisateur {{ dtt_user }}"
+      copy:
+        dest: /usr/local/bin/dtt-port-forward.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          export KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
+
+          mkdir -p {{ dtt_home }}/logs
+
+          keep_forwarding() {
+            local ns=$1
+            local svc=$2
+            local ports=$3
+            local addr=$4
+            local logfile=$5
+            while true; do
+              kubectl -n "$ns" port-forward "svc/$svc" "$ports" --address="$addr" >> "$logfile" 2>&1
+              sleep 5
+            done
+          }
+
+          keep_forwarding vidp web 3000:80 0.0.0.0 {{ dtt_home }}/logs/web.log &
+          keep_forwarding vidp rabbitmq 8081:15672 0.0.0.0 {{ dtt_home }}/logs/rabbitmq.log &
+          keep_forwarding monitoring grafana 8080:3000 0.0.0.0 {{ dtt_home }}/logs/grafana.log &
+
+          wait
+
+    - name: Création du service systemd port-forward
+      copy:
+        dest: /etc/systemd/system/dtt-port-forward.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Dans Ton Tube - port forwarding
+          After=k3s.service
+          Wants=k3s.service
+
+          [Service]
+          Type=simple
+          User=root
+          ExecStart=/usr/local/bin/dtt-port-forward.sh
+          Restart=always
+          RestartSec=10
+          Environment=KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Nettoyage des anciens processus de port-forwarding bloqués
+      shell: "killall kubectl || true"
+      changed_when: false
+
+    - name: Redémarrage du daemon réseau systemd et du service port-forward
+      systemd:
+        name: dtt-port-forward.service
+        enabled: yes
+        state: restarted
+        daemon_reload: yes
+
+    # ==========================================================
+    # ÉTAPE 18 : Nettoyage
+    # ==========================================================
+
+    - name: Suppression des fichiers temporaires
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/vidp-templates
+        - /tmp/install-k3s.sh
+        - /tmp/get-docker.sh
+
+    # ==========================================================
+    # ÉTAPE 19 : Vérification finale
+    # ==========================================================
+
+    - name: Récupération du statut des pods dans le namespace vidp
+      shell: kubectl get pods -n vidp
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: pods_vidp
+      changed_when: false
+
+    - name: Récupération du statut des pods dans le namespace monitoring
+      shell: kubectl get pods -n monitoring
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: pods_monitoring
+      changed_when: false
+
+    - name: Affichage du statut final
+      debug:
+        msg: |
+          =====================================
+          Dans Ton Tube : Déploiement terminé
+          =====================================
+
+          Pods vidp:
+          {{ pods_vidp.stdout }}
+
+          Pods monitoring:
+          {{ pods_monitoring.stdout }}
+
+          Accès à l'interface web: http://{{ ansible_host | default(ansible_default_ipv4.address) }}:3000/
+          Accès à Grafana: http://{{ ansible_host | default(ansible_default_ipv4.address) }}:8080
+          Accès à RabbitMQ: http://{{ ansible_host | default(ansible_default_ipv4.address) }}:8081
+          =====================================

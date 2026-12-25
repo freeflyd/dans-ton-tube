@@ -1,0 +1,6 @@
+---
+# Ce fichier est généré automatiquement par Terraform.
+# Il transmet les informations du Cloud (Alibaba) vers le pipeline local (Ansible).
+
+dtt_oss_bucket_name: "dans-ton-tube"
+dtt_oss_endpoint: "https://oss-eu-west-2.aliyuncs.com"

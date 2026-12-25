@@ -1,0 +1,115 @@
+---
+# Dans Ton Tube : Ansible Configuration
+
+# Utilisateur principal (DTT = Dans Ton Tube)
+dtt_user: "dtt_user"
+dtt_uid: 55433               # Utilisateur non-root pour l'application flask
+dtt_gid: 55433
+dtt_home: "/home/{{ dtt_user }}"
+
+# Configuration des identifiants (Sécurité - VULN-01 : remédiée)
+# Aucune valeur par défaut n'est tolérée : ces 4 variables doivent être fournies
+# via des variables d'environnement sur la machine qui lance Ansible.
+# Le playbook 00-preflight.yml fait échouer le déploiement si l'une d'elles est vide.
+# Voir documentations/README-Ansible.md, section "Variables d'environnement requises".
+dtt_rabbitmq_username: "{{ lookup('env', 'RABBITMQ_USERNAME') }}"
+dtt_rabbitmq_password: "{{ lookup('env', 'RABBITMQ_PASSWORD') }}"
+dtt_grafana_username: "{{ lookup('env', 'GRAFANA_USERNAME') }}"
+dtt_grafana_password: "{{ lookup('env', 'GRAFANA_PASSWORD') }}"
+
+# Utilisateur pipeline (UID fixe pour la sécurité des conteneurs)
+dtt_pipeline_uid: 55432     # Utilisateur non-root pour les jobs de pipeline
+dtt_pipeline_gid: 55432
+
+# Chemins
+dtt_data_dir: "/data/videos"
+dtt_kubeconfig: "/home/{{ dtt_user }}/.kube/config"
+
+# Configuration du stockage
+dtt_storage_size: "20Gi"        # Taille du Persistent Volume pour les vidéos (pas 200Gi pour éviter de bouisiller la machine de test)
+dtt_storage_class: "local-path" # Mode de stockage pour les volumes persistants (chaque service (PVC) aura un sous dossier dédié dans le PV)
+
+# Configuration de Traefik avec un label d'application pour le monitoring et un namespace
+dtt_traefik_namespace: "kube-system"
+dtt_traefik_app_label: "traefik"
+
+# Token d'authentification pour l'API Cloud d'inférence
+dtt_huggingface_token: "{{ lookup('env', 'HF_TOKEN') }}"
+
+# Manifests Kubernetes à appliquer (ordre important pour les dépendances)
+dtt_manifests:
+  # Namespaces (toujours en premier pour isoler les ressources)
+  - namespace-vidp.yaml # Namspace principal du projet
+  - namespace-monitoring.yaml # Namespace dédié au monitoring avec Prometheus Operator
+  - namespace-keda.yaml # Namespace dédié à KEDA pour isoler les ressources de scaling automatique
+
+  # Secrets (injections des mots de passe et tokens avant de créer les pods et jobs)
+  - secret-rabbitmq.yaml
+  - secret-grafana.yaml
+  - secret-aws.yaml
+  - secret-huggingface.yaml
+
+  # Politiques réseau (on commence par tout bloquer puis on ouvre au cas par cas)
+  - default-deny-all.yaml
+  - netpol-dtt-rabbitmq.yaml
+  - netpol-dtt-web-ingress.yaml
+  - netpol-dtt-pipeline-egress.yaml
+  - netpol-dtt-keda-egress.yaml
+  - netpol-dtt-grafana.yaml
+  - netpol-prometheus-scraper.yaml
+
+  # Infrastructure et Services
+  - keda-trigger-auth-rabbitmq.yaml
+  - rabbitmq-statefulset.yaml
+  - web.yaml
+  - grafana-statefulset.yaml
+  - grafana-datasources.yaml
+  - grafana-dashboards.yaml
+
+  # Services de monitoring avec Prometheus Operator et ServiceMonitors
+  - prometheus-instance.yaml
+  - vidp-pod-monitor-rabbitmq.yaml
+  - cadvisor-service-monitor.yaml
+  - kube-state-metrics.yaml
+  - ksm-service-monitor.yaml
+  - node-exporter-daemonset.yaml
+  - node-exporter-service-monitor.yaml
+
+  # Jobs de pipeline avec KEDA pour le scaling automatique
+  - keda-scaledjob-downscale.yaml
+  - keda-scaledjob-langident.yaml
+  - keda-scaledjob-subtitle.yaml
+  - keda-scaledjob-animaldetect.yaml
+
+  # Ingress & Routage avec Traefik
+  - ingress-web.yaml
+
+# Docker Image Versions (Python 3.12 stable)
+dtt_python_version: "3.12-slim"
+dtt_rabbitmq_version: "3.12-management"
+dtt_grafana_version: "10.4.0"
+
+# Limites de ressources pour le pod de l'application web (Flask)
+dtt_web_cpu_request: "200m"
+dtt_web_cpu_limit: "1000m"
+dtt_web_memory_request: "256Mi"
+dtt_web_memory_limit: "512Mi"
+
+# Limites pour les jobs de pipeline
+dtt_pipeline_cpu_request: "100m"
+dtt_pipeline_cpu_limit: "1000m"
+dtt_pipeline_memory_request: "256Mi"
+dtt_pipeline_memory_limit: "1Gi"
+
+# Resource Limits pour RabbitMQ)
+dtt_rabbitmq_cpu_request: "200m"
+dtt_rabbitmq_cpu_limit: "1000m"
+dtt_rabbitmq_memory_request: "256Mi"
+dtt_rabbitmq_memory_limit: "1Gi"
+
+# Configuration TLS pour Traefik (auto-signé)
+dtt_tls_days_valid: 365
+dtt_tls_key_size: 4096
+
+# Version de Prometheus Operator pour le monitoring (ServiceMonitors, PrometheusRules, etc.)
+dtt_prometheus_operator_version: "v0.75.0"

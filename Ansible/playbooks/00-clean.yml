@@ -1,0 +1,42 @@
+---
+- name: "Nettoyage complet de la machine (From Scratch)"
+  hosts: DansTonTube
+  become: true
+
+  tasks:
+
+    - name: Vérifier si K3s est installé
+      stat:
+        path: /usr/local/bin/k3s-uninstall.sh
+      register: k3s_uninstall_script
+
+    - name: Désinstaller K3s
+      shell: /usr/local/bin/k3s-uninstall.sh
+      when: k3s_uninstall_script.stat.exists
+
+    - name: Nettoyer les fichiers résiduels de K3s et Rancher
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/rancher
+        - /var/lib/rancher
+        - /var/lib/kubelet
+        - /var/lib/cni
+        - /run/k3s
+        - /run/flannel
+        - /etc/kubernetes
+        - ~/.kube
+
+    - name: Supprimer les répertoires temporaires de l'application
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/vidp-templates
+        - /tmp/danstontub
+        - "{{ dtt_data_dir | default('/data') }}"
+
+    - name: Purger les conteneurs et images Docker (optionnel mais utile pour un from scratch complet)
+      shell: docker system prune -a -f --volumes
+      ignore_errors: true

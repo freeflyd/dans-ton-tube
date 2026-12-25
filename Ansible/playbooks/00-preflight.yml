@@ -1,0 +1,28 @@
+---
+# Dans Ton Tube : Préflight - vérification des identifiants requis
+# Remédiation VULN-01 : plus aucun identifiant/mot de passe par défaut n'est
+# codé en dur dans group_vars/all.yml. Ce playbook fait échouer le
+# déploiement explicitement si les variables d'environnement requises
+# ne sont pas définies sur la machine qui lance Ansible, plutôt que de
+# laisser le déploiement se terminer silencieusement avec des identifiants
+# vides ou connus.
+# Voir documentations/README-Ansible.md, section "Variables d'environnement requises".
+
+- name: "Préflight - Vérification des identifiants requis"
+  hosts: DansTonTube
+  gather_facts: false
+
+  tasks:
+    - name: Vérifier que les identifiants RabbitMQ et Grafana sont fournis via variables d'environnement
+      ansible.builtin.assert:
+        that:
+          - dtt_rabbitmq_username | length > 0
+          - dtt_rabbitmq_password | length > 0
+          - dtt_grafana_username | length > 0
+          - dtt_grafana_password | length > 0
+        fail_msg: >
+          RABBITMQ_USERNAME, RABBITMQ_PASSWORD, GRAFANA_USERNAME et GRAFANA_PASSWORD
+          doivent être définis en variables d'environnement avant le déploiement.
+          Voir documentations/README-Ansible.md, section
+          "Variables d'environnement requises".
+        success_msg: "Tous les identifiants requis sont fournis."
