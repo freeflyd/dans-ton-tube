@@ -1,0 +1,46 @@
+# ====================================================================================
+# Manifeste de NetworkPolicies : Default Deny (Zero-Trust Network)
+# Rôle : Bloquer par défaut tous les flux réseaux entrants (Ingress) non autorisés
+# ====================================================================================
+
+# Par défaut tout les pods ont le droit de communiquer entre eux, il faut donc tout verrouiller. 
+# Le podSelector vide {} cible implicitement tous les pods du namespace. 
+# Les règles en Ingress sans spécification permettent l'override par la suite et donc juste créer une base propre
+
+
+# 1. Isolation du namespace principal (vidp)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: vidp
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+
+---
+# 2. Isolation du namespace de supervision (monitoring)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: monitoring
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  # Protège des accès non autorisés aux interfaces de Grafana et Prometheus depuis les autres namespaces
+
+---
+# 3. Isolation du namespace de l'autoscaler événementiel (keda)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: keda
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  # L'opérateur KEDA à uniquement besoin de traffic sortant (Egress)

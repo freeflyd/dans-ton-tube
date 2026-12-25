@@ -1,0 +1,85 @@
+# ====================================================================================
+# Manifeste Prometheus : Déploiement de l'instance de supervision
+# Rôle : Scraper et stocker les métriques du cluster via le Prometheus Operator
+# ====================================================================================
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus-sa
+  namespace: monitoring
+---
+# 1. RBAC (Role-Based Access Control)
+# Prometheus a besoin des droits de lecture sur tout le cluster pour découvrir les cibles
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus-cluster-role
+rules:
+- apiGroups: [""]
+  resources:
+  - nodes
+  - nodes/metrics
+  - services
+  - endpoints
+  - pods
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources:
+  - statefulsets
+  verbs: ["get", "list", "watch"]
+- nonResourceURLs: ["/metrics"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-cluster-role-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: prometheus-cluster-role
+subjects:
+- kind: ServiceAccount
+  name: prometheus-sa
+  namespace: monitoring
+---
+# 2. Custom Resource (CR) Prometheus
+# Interprété par le Prometheus Operator qui va générer automatiquement le StatefulSet
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: prometheus # Le nom de l'instance
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+spec:
+  serviceAccountName: prometheus-sa
+  replicas: 1
+  serviceMonitorSelector: {}
+  podMonitorSelector: {}
+  serviceMonitorNamespaceSelector: {} # Permet de scraper les ServiceMonitors de TOUS les namespaces (ex: vidp)
+  podMonitorNamespaceSelector: {}     # Permet de scraper les PodMonitors de TOUS les namespaces (ex: vidp)
+  resources:
+    requests:
+      memory: "400Mi"
+      cpu: "200m"
+    limits:
+      memory: "1Gi"
+      cpu: "1"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus # Le DNS sera prometheus.monitoring.svc.cluster.local
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+spec:
+  type: ClusterIP
+  selector:
+    statefulset.kubernetes.io/pod-name: prometheus-prometheus-0
+  ports:
+  - name: web
+    port: 9090
+    targetPort: web

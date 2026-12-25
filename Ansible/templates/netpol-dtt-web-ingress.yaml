@@ -1,0 +1,43 @@
+---
+# ====================================================================================
+# Manifeste NetworkPolicy : Autorisations Ingress pour l'App Web
+# Rôle : Remplacer le "Default Deny" uniquement pour Traefik et Prometheus
+# ====================================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dtt-web-ingress
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: dtt
+    app.kubernetes.io/component: networkpolicy-web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  policyTypes:
+  - Ingress
+  ingress:
+  # 1. Autoriser Traefik (Le contrôleur d'Ingress natif de K3s) à acheminer les requêtes utilisateurs
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
+    ports:
+    - protocol: TCP
+      port: 3000  # Port de l'application Flask
+
+  # 2. Autoriser Prometheus (situé dans son propre namespace) à venir scraper les métriques
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 3000  # Port des métriques exposées par Flask

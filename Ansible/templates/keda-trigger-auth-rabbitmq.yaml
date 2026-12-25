@@ -1,0 +1,15 @@
+# ====================================================================================
+# Manifeste KEDA : Trigger Auth
+# Rôle : Connexion de KEDA à RabbitMQ pour le scaling en fonction des files
+# ====================================================================================
+
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: rabbitmq-trigger-auth
+  namespace: vidp
+spec:
+  secretTargetRef:
+  - parameter: host
+    name: rabbitmq-credentials
+    key: keda-url

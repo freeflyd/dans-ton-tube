@@ -1,0 +1,31 @@
+# ====================================================================================
+# Manifeste du ServiceMonitor : cAdvisor (Container Advisor)
+# Rôle : Exposer les métriques matérielles (CPU, RAM, Réseau, Disque) des conteneurs
+# ====================================================================================
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cadvisor-monitor
+  namespace: monitoring # namespace de monitoring pour isoler l'infrastructure de supervision
+  labels: # Label indique à l'opérateur Prometheus d'intégrer ce ServiceMonitor à sa configuration
+    release: prometheus
+spec: #  Ciblage du service kubelet interne à K3s
+  selector:
+    matchLabels:
+      k8s-app: kubelet
+  namespaceSelector:
+    matchNames:
+    - kube-system
+  
+  endpoints:
+  - port: https-metrics # Le kubelet expose les métriques sur un port HTTPS protégé
+    path: /metrics/cadvisor
+    interval: 10s # Fréquence de rafraîchissement de 10s pour Grafana
+
+    honorLabels: true #  Empêcher Prometheus d'écraser les labels remontés par cAdvisor pour les dashboard
+
+    bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token # Utilisation du tocken du compte de service pour l'authentification
+    
+    tlsConfig:
+      insecureSkipVerify: true # Validation du certificat TLS auto signé

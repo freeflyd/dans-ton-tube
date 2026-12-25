@@ -1,0 +1,47 @@
+---
+# ====================================================================================
+# Manifeste NetworkPolicy : Autorisations Egress pour les Jobs de Pipeline (IA)
+# Rôle : Restreindre les communications sortantes des pods IA (Sécurité)
+# ====================================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dtt-pipeline-egress
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: dtt
+    app.kubernetes.io/component: networkpolicy-pipeline
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/role: dtt-pipeline-job
+  policyTypes:
+  - Egress
+  egress:
+  # Autoriser les requêtes HTTPS sortantes vers l'extérieur pour contacter les API HuggingFace et uploader vers Alibaba Cloud OSS
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+    ports:
+    - protocol: TCP
+      port: 443
+
+  # Autoriser la résolution DNS (Port 53) vers le CoreDNS du cluster pour résoudre "huggingface.co" ni "rabbitmq.vidp.svc"
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+  # Autoriser la connexion au broker de messages RabbitMQ en interne pour les messages
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: rabbitmq
+    ports:
+    - protocol: TCP
+      port: 5672  # Port AMQP pour dépiler les tâches

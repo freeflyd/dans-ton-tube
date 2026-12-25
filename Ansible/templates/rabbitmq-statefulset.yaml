@@ -1,0 +1,146 @@
+# ====================================================================================
+# Manifeste de RabbitMQ : Broker de messages (StatefulSet)
+# Rôle : File d'attente asynchrone entre l'upload Web et les workers d'IA
+# ====================================================================================
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq-headless
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: rabbitmq
+spec:
+  clusterIP: None # Service Headless requis pour le StatefulSet (chaque pod aura un DNS unique)
+  selector:
+    app.kubernetes.io/name: rabbitmq
+  ports:
+  - port: 4369
+    name: epmd
+  - port: 25672
+    name: clustering
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq # DNS interne : rabbitmq.vidp.svc.cluster.local
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: rabbitmq
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: rabbitmq
+  ports:
+  - port: 5672
+    targetPort: 5672
+    name: amqp # Port de communication standard (AMQP) utilisé par les pods
+  - port: 15672
+    targetPort: 15672
+    name: http-management # Interface d'administration web et API (utilisée par KEDA)
+  - port: 15692
+    targetPort: 15692
+    name: prometheus # Expose nativement les métriques pour Prometheus
+
+---
+# Utilisation d'un StatefulSet (et non d'un Deployment) car RabbitMQ nécessite 
+# une identité réseau stable et un stockage persistant ordonné pour ne pas perdre de messages.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: rabbitmq
+spec:
+  serviceName: "rabbitmq-headless"
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rabbitmq
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rabbitmq
+    spec:
+      securityContext:
+        fsGroup: 999
+        runAsUser: 999
+        runAsGroup: 999
+      initContainers:
+      - name: fix-permissions
+        image: busybox
+        securityContext:
+          runAsUser: 0
+        command:
+        - sh
+        - -c
+        - |
+          chown -R 999:999 /var/lib/rabbitmq
+          if [ -f /var/lib/rabbitmq/.erlang.cookie ]; then
+            chmod 400 /var/lib/rabbitmq/.erlang.cookie
+          fi
+        volumeMounts:
+        - name: rabbitmq-data
+          mountPath: /var/lib/rabbitmq
+      containers:
+      - name: rabbitmq
+        image: rabbitmq:3.12-management
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: RABBITMQ_DEFAULT_USER
+          valueFrom:
+            secretKeyRef:
+              name: rabbitmq-credentials
+              key: username
+        - name: RABBITMQ_DEFAULT_PASS
+          valueFrom:
+            secretKeyRef:
+              name: rabbitmq-credentials
+              key: password
+        ports:
+        - containerPort: 5672
+          name: amqp
+        - containerPort: 15672
+          name: http-management
+        - containerPort: 15692
+          name: prometheus
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+        volumeMounts:
+        - name: rabbitmq-data
+          mountPath: /var/lib/rabbitmq
+        - name: rabbitmq-plugins
+          mountPath: /etc/rabbitmq/enabled_plugins
+          subPath: enabled_plugins
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: rabbitmq-plugins
+        configMap:
+          name: rabbitmq-plugins
+      - name: tmp
+        emptyDir: {}
+  volumeClaimTemplates:
+  - metadata:
+      name: rabbitmq-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 2Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-plugins
+  namespace: vidp
+data:
+  enabled_plugins: |
+      [rabbitmq_management,rabbitmq_prometheus].

@@ -1,0 +1,46 @@
+---
+# Dans Ton Tube : NetworkPolicy pour KEDA Egress
+# Autoriser KEDA à communiquer avec RabbitMQ et le DNS
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dtt-keda-egress
+  namespace: keda
+  labels:
+    app.kubernetes.io/name: dtt
+    app.kubernetes.io/component: networkpolicy-keda
+spec:
+  podSelector: {}  # Appliquer à tout les pods dans le namespace Keda 
+  policyTypes:
+  - Egress
+  egress:
+  # Autoriser toutes les requetes DNS (port 53)
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+  # Autoriser la communication de l'API de gestion de RabbitMQ (port 15672) dans le namspace vidp
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: vidp
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: rabbitmq
+    ports:
+    - protocol: TCP
+      port: 15672  # API de gestion pour les métriques
+
+  # Autoriser KEDA à communiquer avec l'API du serveur Kubernetes 
+  - ports:
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 6443

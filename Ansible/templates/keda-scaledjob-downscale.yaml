@@ -1,0 +1,70 @@
+# ====================================================================================
+# Manifeste KEDA : ScaledJob de compression de vidéo
+# Rôle : Autoscaling événementiel basé sur la longueur de la file RabbitMQ
+# ====================================================================================
+
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: keda-downscale-scaler
+  namespace: vidp
+spec:
+  jobTargetRef:
+    parallelism: 1
+    completions: 1
+    activeDeadlineSeconds: 600
+    template:
+      metadata:
+        labels:
+          app.kubernetes.io/role: dtt-pipeline-job
+          app: downscale-job
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 55432
+          runAsGroup: 55432
+          fsGroup: 55432
+        restartPolicy: OnFailure
+        containers:
+        - name: worker
+          image: danstontub-downscale:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "{{ dtt_pipeline_cpu_request }}"
+              memory: "{{ dtt_pipeline_memory_request }}"
+            limits:
+              cpu: "{{ dtt_pipeline_cpu_limit }}"
+              memory: "{{ dtt_pipeline_memory_limit }}"
+          env:
+          - name: RABBITMQ_URL
+            value: "amqp://{{ dtt_rabbitmq_username }}:{{ dtt_rabbitmq_password }}@rabbitmq.vidp.svc.cluster.local:5672/%2f"
+          volumeMounts:
+          - mountPath: /data/videos
+            name: video-storage
+          - mountPath: /tmp
+            name: tmp
+        volumes:
+        - name: video-storage
+          persistentVolumeClaim:
+            claimName: vidp-upload-pvc
+        - name: tmp
+          emptyDir: {}
+
+  pollingInterval: 5
+  maxReplicaCount: 5
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+
+  triggers:
+  - type: rabbitmq
+    metadata:
+      queueName: file-downscale
+      queueLength: "1"
+    authenticationRef:
+      name: rabbitmq-trigger-auth

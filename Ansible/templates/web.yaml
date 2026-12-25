@@ -1,0 +1,133 @@
+---
+# ====================================================================================
+# Manifeste de l'Application Web (Flask)
+# Rôle : Interface utilisateur d'upload et tableau de bord
+# ====================================================================================
+
+# 1. Volume Persistant (PVC) : Espace de transit pour les vidéos
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vidp-upload-pvc
+  namespace: vidp
+spec:
+  accessModes:
+    - ReadWriteOnce # Seul ce noeud K3s peut lire/écrire dessus
+  storageClassName: local-path # K3s va allouer de l'espace directement sur le disque de la VM
+  resources:
+    requests:
+      storage: 50Gi # Taille généreuse pour gérer plusieurs gros fichiers vidéo simultanément
+
+---
+# 2. Déploiement du serveur Web
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vidp-upload
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+    spec:
+      securityContext:
+        # Sécurité : Le pod s'exécute en tant qu'utilisateur non-root (UID 1000)
+        # Empêche une compromission de l'application Flask de compromettre le nœud hôte.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+      - name: upload
+        image: danstontub-upload:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 3000
+          name: http
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 512Mi
+        volumeMounts:
+        - name: video-data
+          mountPath: /data/videos
+        - name: tmp
+          mountPath: /tmp
+        - name: cache
+          mountPath: /.cache
+        env:
+        - name: FLASK_ENV
+          value: "production"
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        - name: RABBITMQ_URL
+          value: "amqp://{{ dtt_rabbitmq_username }}:{{ dtt_rabbitmq_password }}@rabbitmq.vidp.svc.cluster.local:5672/%2f"
+      volumes:
+      - name: video-data
+        persistentVolumeClaim:
+          claimName: vidp-upload-pvc
+      - name: tmp
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: web
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+  - port: 80
+    targetPort: 3000
+    protocol: TCP
+    name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vidp-web
+  namespace: vidp
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    traefik.ingress.kubernetes.io/ratelimit: "100"
+    traefik.ingress.kubernetes.io/ratelimit.burst: "200"
+    config.linkerd.io/skip-outbound-ports: "5672"
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - "127.0.0.1.nip.io"
+    secretName: vidp-tls
+  rules:
+  - host: "127.0.0.1.nip.io"
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              number: 80

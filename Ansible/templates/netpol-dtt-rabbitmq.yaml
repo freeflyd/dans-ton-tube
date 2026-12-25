@@ -1,0 +1,64 @@
+---
+# ====================================================================================
+# Manifeste NetworkPolicy : Unifier les politiques réseaux pour RabbitMQ
+# Rôle : Centraliser les politiques réseaux (web, pipeline, KEDA)
+# ====================================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dtt-rabbitmq-ingress
+  namespace: vidp
+  labels:
+    app.kubernetes.io/name: dtt
+    app.kubernetes.io/component: networkpolicy-rabbitmq
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: rabbitmq
+  policyTypes:
+  - Ingress
+  ingress:
+  # Autoriser l'interface web upload à publier dans la file RabbitMQ
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: web
+    ports:
+    - protocol: TCP
+      port: 5672  # AMQP
+
+  # Autoriser les pods du pipeline (downscale, langident, subtitle, animaldetect) à consulter les messages
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/role: dtt-pipeline-job
+    ports:
+    - protocol: TCP
+      port: 5672  # AMQP
+
+  # Autoriser KEDA les métriques et RabbitMQ (kube-system) à controler les files (longueurs et information pour l'interface Web)
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: keda
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: TCP
+      port: 15672  # API de gestion HTTP
+    - protocol: TCP
+      port: 5672   # AMQP pour les déclenchement KEDA
+
+  # Autoriser Prometheus à scrapper les métriques
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+    ports:
+    - protocol: TCP
+      port: 15692  # Prometheus metriques endpoint

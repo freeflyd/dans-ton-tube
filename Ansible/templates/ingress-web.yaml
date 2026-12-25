@@ -1,0 +1,23 @@
+# ====================================================================================
+# Manifeste Ingress : Routage HTTP entrant
+# Rôle : Exposer le service web interne vers l'extérieur via Traefik
+# ====================================================================================
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vidp-web-ingress
+  namespace: vidp
+spec:
+  # Utilise le contrôleur Ingress Traefik embarqué nativement par K3s
+  ingressClassName: "traefik" 
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web # Nom du Service "Interface web"
+            port:
+              number: 80 # Le port exposé par le Service (frontend)
