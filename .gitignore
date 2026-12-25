@@ -1,0 +1,14 @@
+# Secrets et état Terraform (le tfstate contient les mots de passe en clair)
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+.env
+
+# Accès au cluster
+kubeconfig*
+*.pem
+*.key
+
+# Python
+__pycache__/
